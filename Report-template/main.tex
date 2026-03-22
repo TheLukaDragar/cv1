@@ -1,0 +1,139 @@
+\documentclass[9pt]{IEEEtran}
+
+\usepackage[english]{babel}
+\usepackage{graphicx}
+\usepackage{epstopdf}
+\usepackage{fancyhdr}
+\usepackage{amsmath}
+\usepackage{amsthm}
+\usepackage{amssymb}
+\usepackage{url}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage{float}
+
+\usepackage[utf8]{inputenc}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\input{glyphtounicode}
+\pdfgentounicode=1
+
+\graphicspath{{../Exercise1-material/output/}{./figures/}}
+\DeclareGraphicsExtensions{.pdf,.png,.jpg,.eps}
+
+\hyphenation{Lucas-Kanade Horn-Schunck}
+
+\title{\vspace{0ex}Exercise 1: Lucas--Kanade and Horn--Schunck Optical Flow}
+
+\author{Luka Dragar\vspace{-4.0ex}}
+
+% ============================================================================================
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+
+We estimate optical flow as a displacement $(u,v)$ per pixel between two grayscale frames.
+If intensity is roughly unchanged along the motion and displacements are small, each pixel obeys $I_x u + I_y v + I_t \approx 0$, but one such equation cannot fix both components of motion, so practical methods add structure.
+\emph{Lucas--Kanade} (LK) fits a single $(u,v)$ over a small window by least squares, while \emph{Horn--Schunck} (HS) encourages a smooth flow field and refines it iteratively with the discrete stencil $L_d$.
+We implemented both methods using the provided Gaussian smoothing and derivative filters, LK window sums via a box kernel, and for LK an extra mask based on the Harris response from the same gradient statistics.
+
+\section{Experiments}
+
+All experiments use synthetic pairs so we can isolate a few properties: how local LK compares to globally smoothed HS, how a non-trivial translation stresses the small-motion model, and when LK should refuse to output a vector.
+
+We first repeat the course setup with $200\times200$ white noise and the second frame rotated $-1^\circ$ about the center (Figure~\ref{fig:rot}).
+The field should swirl about the pivot; HS appears smoother than LK because neighboring estimates interact each iteration, whereas LK decides each patch on its own, and both methods show larger displacements away from the center, which matches a rigid rotation.
+
+We then compare a horizontal circular shift of random noise by four pixels with a shifted checkerboard (Figure~\ref{fig:extra}).
+The roll stresses the linearized brightness model and also introduces a wrap seam, so the flow is comparatively messy, while the checkerboard offers strong two-directional structure in most windows and the result stays more coherent.
+
+Finally we build an image that is uniform on the left and noisy on the right, apply a small shift, and compare LK with and without a Harris gate (Figure~\ref{fig:harris}).
+A determinant threshold alone still leaves spurious flow on the flat region, but requiring $R>0$ removes most of those unreliable vectors.
+
+\begin{figure}[t]
+    \centering
+    \begin{minipage}{0.48\columnwidth}\centering
+        \includegraphics[width=\linewidth]{demo_lk.png}
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\columnwidth}\centering
+        \includegraphics[width=\linewidth]{demo_hs.png}
+    \end{minipage}
+    \caption{Rotated noise: Lucas--Kanade (left) and Horn--Schunck (right); bottom rows: angle map and subsampled vectors.}
+    \label{fig:rot}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \begin{minipage}{0.48\columnwidth}\centering
+        \includegraphics[width=\linewidth]{noise_shift.png}\\\footnotesize (a) noise + roll
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\columnwidth}\centering
+        \includegraphics[width=\linewidth]{checker_shift.png}\\\footnotesize (b) checkerboard shift
+    \end{minipage}
+    \caption{Additional pairs: horizontal circular shift (poor small-motion fit, wrap artifact) and checkerboard (strong 2D gradients, cleaner flow).}
+    \label{fig:extra}
+\end{figure}
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{harris_lk_compare.png}
+    \caption{Half flat / half textured image after shift. Left: LK without Harris gating. Right: LK with $R>0$ mask.}
+    \label{fig:harris}
+\end{figure}
+
+\section{Parameters}
+
+We use the same rotated-noise pair as in Figure~\ref{fig:rot} and change one knob at a time (Figure~\ref{fig:params}).
+For LK we vary the window size $n$ with Harris turned off so only patch size changes: $n{=}3$ is sharper but speckled, while $n{=}15$ averages over a large neighborhood so the angle map looks smoother but loses fine structure.
+For HS we fix 500 iterations and vary $\lambda$: small $\lambda$ follows the data term more closely (noisier), large $\lambda$ oversmooths and washes out detail; $\lambda{=}0.5$ is a reasonable middle ground on this example, close to the handout default.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\columnwidth]{params_lk_hs.png}
+    \caption{Top: LK angle maps for $n\in\{3,7,15\}$. Bottom: HS angle maps for $\lambda\in\{0.05,0.5,2\}$ (500 iterations). Same $-1^\circ$ noise pair.}
+    \label{fig:params}
+\end{figure}
+
+\section{Runtime and warm-started Horn--Schunck}
+
+On the same $200{\times}200$ rotated-noise pair ($\lambda{=}0.5$, $\sigma{=}1$), LK ($n{=}5$, Harris off) finishes in a few milliseconds while HS at 1000 iterations is two orders of magnitude slower (Table~\ref{tab:time}; times depend on hardware).
+
+RMSE is measured against the \emph{geometric} flow for a $-1^\circ$ rotation about the center (analytic inverse of the rotation warp), in pixels.
+None of the estimates match GT exactly because of smoothing and the linearized brightness model.
+
+With only 200 HS iterations, starting from LK cuts GT error sharply versus a cold start; one LK pass plus 200 warm HS iterations is about $4.6\times$ faster than 1000 cold HS and lands near the same GT RMSE as the 1000-iteration row (Table~\ref{tab:time}).
+
+\begin{table}[t]
+    \centering
+    \caption{Median time and RMSE vs.\ geometric rotation flow (pixels).}
+    \begin{tabular}{l r r}
+        \hline
+        Method & ms & RMSE \\
+        \hline
+        LK ($n{=}5$) & 2.3 & 0.67 \\
+        HS 1000 cold & 224 & 0.51 \\
+        HS 200 cold & 45.5 & 0.80 \\
+        HS 200 warm & 46.0 & 0.49 \\
+        LK + HS 200 warm & 48.2 & 0.49 \\
+        \hline
+    \end{tabular}
+    \label{tab:time}
+\end{table}
+
+\section{Conclusion}
+
+Overall, LK is simple and fast when patches contain enough 2D texture, but it needs safeguards such as Harris masking on flat or ambiguous regions and it does not handle large motion well.
+HS trades locality for smoothness, which helps visually coherent fields yet blurs real discontinuities and still depends on $\lambda$, iteration count, and the same brightness and small-displacement assumptions; pyramids or warping would be the usual next step for bigger displacements.
+
+% \bibliographystyle{IEEEtran}
+% \bibliography{bibliography}
+
+\end{document}

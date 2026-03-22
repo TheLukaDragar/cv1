@@ -1,0 +1,175 @@
+In this exercise you will implement two of the most well known optical ﬂow estima-
+tion methods, the Lucas-Kanade method and the Horn-Schunck method. Note that there
+are two Python functions attached to the material for the exercise that you can use:
+gausssmooth performs Gaussian smoothing of an image and gaussderiv computes ﬁrst
+and second Gaussian derivatives of an image.
+Submission instructions
+The exercise should be submitted on-line on the course website. The submission should
+contain a report and the source code. Do not submit the data which was given as a part
+of the instructions, except you add some data that you collect from other sources. The
+report is the most important part of the submission, so make sure that you spend enough
+time on it, after you are done with coding and experiments. Note that a strict page limit
+of the report is two pages maximum. Detailed description of grading can be found at
+the end of the document.
+The submissions should be done by the deadline. Late submissions are possible, how-
+ever, a strict deadline is one week after the ﬁrst one. A baseline for the late submission
+is 70%. After that you cannot submit the exercise anymore. The assistant will review
+the submissions and provide a feedback within a week after the deadline (unless stated
+otherwise). Each exercise must be done individually and all submissions will be checked
+for plagiarism. A student will be notiﬁed about the grade in the submission feedback.
+Passing all ﬁve exercises is required to pass this part of the course.
+Assignment 1: Lucas-Kanade optical ﬂow
+As you have learned, Lucas-Kanade method assumes that the optical ﬂow is very similar in
+the local neighborhood. This assumption is then used to deﬁne a system of equations that
+can be solved using the least squares method. The details of this process were explained
+at the lectures, here we only brieﬂy mention the last stage of the process that deﬁnes the
+displacement vectors u and v for the given input images I1 and I2 as
+u = −
+∑
+N I2
+y
+∑
+N IxIt − ∑
+N IxIy
+∑
+N IyIt
+D , v = −
+∑
+N I2
+x
+∑
+N IyIt − ∑
+N IxIy
+∑
+N IxIt
+D ,
+where N denotes the neighborhood of the pixel (usually a 3×3 pixel region), Ix, Iy denote
+the two spatial derivatives (the pixel-wise average image derivatives of the ﬁrst and the
+1
+second image in x and y direction), and It denotes the temporal derivative I2 − I1. The
+D is a determinant of a covariance matrix that is deﬁned as
+D = ∑
+N
+I2
+x
+∑
+N
+I2
+y − (∑
+N
+IxIy)2.
+Implement a simple (non-pyramidal) Lucas-Kanade optical ﬂow estimation method
+based on the equations above. Do it without any explicit loops. Hint: you can do this
+by replacing the summations by a convolution with an uniform kernel of the size of the
+neighborhood.
+Implement function lucaskanade that accepts two images and the size of the neigh-
+borhood as an input and returns two matrices of the same size as the input image that
+contain u and v components of the optical ﬂow displacement vectors.
+d e f lucaskanade ( im1 , im2 , N )
+# im1 − f i r s t image m a t r i x ( g r a y s c a l e )
+# im2 − s e c o n d image m a t r i x ( g r a y s c a l e )
+# n − s i z e o f t h e n e i g h b o r h o o d (N x N)
+# TODO : t h e a l g o r i t h m
+Assignment 2: Horn-Schunck optical ﬂow
+The basic idea of the Horn-Schunck algorithm is based on a global smoothness constraint.
+For given input images I1 and I2 the resulting formulas for displacement vectors u and v
+are deﬁned iteratively as
+u = ua − Ix
+P
+D , v = va − Iy
+P
+D ,
+where the ua and va are the iterative corrections to the displacement estimate, deﬁned by
+convolving the corresponding component with a “residual Laplacian kernel”
+ua = u ∗ Ld, va = v ∗ Ld, Ld =
+
+
+0 1
+4 0
+1
+4 0 1
+4
+0 1
+4 0
+
+ .
+The Ix and Iy denote the pixel-wise average image derivatives for the ﬁrst and the
+second image in x and y direction and the P and D terms are deﬁned as
+P = Ixua + Iyva + It, D = λ + I2
+x + I2
+y ,
+where It denotes the time derivative I2 − I1. The initial estimates for u and v are typically
+set to 0 and are then iteratively improved.
+Implement the Horn-Schunck algorithm in Python without explicit for loops (except
+the iteration loop). Write a function hornschunck that accepts two gray-scale images,
+a parameter λ and a number of iterations. The function then returns two matrices of
+the same size as the input image that contain u and v components of the optical ﬂow
+displacement vectors.
+2
+d e f hornschunck ( im1 , im2 , n_iters , lmbd )
+# im1 − f i r s t image m a t r i x ( g r a y s c a l e )
+# im2 − s e c o n d image m a t r i x ( g r a y s c a l e )
+# n _ i t e r s − number o f i t e r a t i o n s ( t r y s e v e r a l hundred )
+# lmbd − pa rameter
+# TODO
+Visualize the results of the algorithm using the showflow function. First test your
+methods using the snippet following below that uses a synthetic image of a white noise
+that is rotated one degree around the center. The expected result of the algorithm is shown
+in Figure 1. Note that direction of the arrows (or color of the color plots) depends on how
+optical ﬂow is deﬁned: showing how second image should be transformed to the ﬁrst
+image, or vice versa. If your method outputs the ﬂow ﬁeld showing in opposite direction
+as shown here, this will still count as a correct result.
+import numpy as np
+import matplotlib . pyplot as plt
+from ex1_utils import rotate_image , show_flow
+from of_methods import lucas_kanade , horn_schunck
+im1 = np . random . rand ( 2 0 0 , 2 0 0 ) . astype ( np . float32 )
+im2 = im1 . copy ( )
+im2 = rotate_image ( im2 , −1)
+U_lk , V_lk = lucas_kanade ( im1 , im2 , 3 )
+U_hs , V_hs = horn_schunck ( im1 , im2 , 1 0 0 0 , 0 . 5 )
+fig1 , ( ( ax1_11 , ax1_12 ) , ( ax1_21 , ax1_22 ) ) = plt . subplots ( 2 , 2 )
+ax1_11 . imshow ( im1 )
+ax1_12 . imshow ( im2 )
+show_flow ( U_lk , V_lk , ax1_21 , t y pe= ' a n g l e ' )
+show_flow ( U_lk , V_lk , ax1_22 , t y pe= ' f i e l d ' , set_aspect=True )
+fig1 . suptitle ( ' Lucas−Kanade O p t i c a l Flow ' )
+fig2 , ( ( ax2_11 , ax2_12 ) , ( ax2_21 , ax2_22 ) ) = plt . subplots ( 2 , 2 )
+ax2_11 . imshow ( im1 )
+ax2_12 . imshow ( im2 )
+show_flow ( U_hs , V_hs , ax2_21 , t y pe= ' a n g l e ' )
+show_flow ( U_hs , V_hs , ax2_22 , t y pe= ' f i e l d ' , set_aspect=True )
+fig2 . suptitle ( ' Horn−Schunck O p t i c a l Flow ' )
+plt . show ( )
+3
+Grading
+The tasks marked with Req. are required to successfully complete the exercise. The number
+in the brackets represents number of points of other tasks while Add. stands for additional
+tasks which can bring you more than 100 points.
+• (Req.) Implement both, Lucas-Kanade and Horn-Schunck optical ﬂow methods and
+compare the results on the rotated random noise images.
+• (15) Test both methods on other images (at least 3 more pairs of images), include
+results in the report and comment them. You can use images included in the project
+material or (even better) add your own examples.
+• (10) How can we determine where the Lucas-Kanade optical ﬂow can not be esti-
+mated reliably? Incorporate this idea into your function lucaskanade and show the
+improvement on an example. Try not to compute the actual eigenvalues, but use
+the Harris response instead.
+• (15) Which parameters need to be determined for Lucas-Kanade and Horn-Schunck?
+How do these parameters impact on optical-ﬂow performance? Show examples and
+discuss your observations which parameters are optimal in which cases.
+• (10) Measure time for Lucas-Kanade and Horn-Schunck optical ﬂow methods and
+report measurements. Can you speed-up Horn-Schunck method, e.g., by initializing
+it with output of Lucas-Kanade? What is the speed and performance of the improved
+Horn-Schunck?
+• (Add.) Implement pyramidal Lucas-Kanade. Show examples where pyramidal im-
+plementation performs better than non-pyramidal. Does running Lucas-Kanade it-
+eration multiple times on the same scale improve performance?
+• (Add.) Homework 1. You do not have to include any results from the homework 1,
+which you already submitted to Učilnica. We will grade your submission and add
+the points you achieved here.
+4
+Figure 1: An example of expected result for the Lucas-Kanade and Horn-Schunck method.
+Note: the direction of the arrows in the ﬂow ﬁeld depends on how you deﬁne the optical
+ﬂow, i.e. pointing from It to It+1 or vice versa, which means that the opposite oriented
+ﬂow ﬁeld is an equally correct solution, just the interpretation is diﬀerent
